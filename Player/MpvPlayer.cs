@@ -72,6 +72,8 @@ namespace UltimateKtv
 
         private double _volume = 1.0;
         private int _audioAmplify = 100;
+        private bool _gainAfStale;               // af-command 改過增益、af 字串還是舊值 (見 SetGainLive)
+        private bool _gainCommandFailureLogged;  // 這首歌已記過 af-command 失敗
         private double _audioPitch = 1.0;
         private int _audioChannel;
         private Stretch _stretch = Stretch.Uniform;
@@ -292,8 +294,12 @@ namespace UltimateKtv
                 if (!_fileLoaded) return; // SafeStop 會在停止後設 0，無檔案時忽略
                 Interlocked.Exchange(ref _positionTicks, value);
                 double seconds = value / (double)TimeSpan.TicksPerSecond;
-                if (_mergedTracks != null) StartMergedSeek(seconds);
-                else Command("seek", seconds.ToString("0.###", CultureInfo.InvariantCulture), "absolute");
+                if (_mergedTracks != null) StartMergedSeek(seconds); // 增益在 FinishMergedSeek 補送
+                else
+                {
+                    WriteGainToAf();
+                    Command("seek", seconds.ToString("0.###", CultureInfo.InvariantCulture), "absolute");
+                }
                 if (_previewEnabled) _preview?.Seek(seconds);
             }
         }
@@ -314,7 +320,7 @@ namespace UltimateKtv
                 int amplify = Math.Max(0, value);
                 if (amplify == _audioAmplify) return;
                 _audioAmplify = amplify;
-                ApplyAudioFilters();
+                SetGainLive(); // 拖曳滑桿時每一格都會進來，不能重設 af
             }
         }
 
@@ -339,6 +345,7 @@ namespace UltimateKtv
                 var merged = _mergedTracks;
                 if (merged == null)
                 {
+                    WriteGainToAf(); // 換 aid 會依 af 字串重建音訊濾鏡
                     SetProperty("aid", value.ToString(CultureInfo.InvariantCulture));
                     return;
                 }
@@ -637,6 +644,7 @@ namespace UltimateKtv
 
                 case MpvNative.EVENT_PLAYBACK_RESTART:
                     if (Volatile.Read(ref _seekStep) != 0) _dispatcher.InvokeAsync(OnMergedSeekRestart);
+                    else _dispatcher.InvokeAsync(ResendGain); // 是否要補送由 UI 執行緒判斷 (旗標只在 UI 執行緒讀寫)
                     break;
 
                 case MpvNative.EVENT_START_FILE:
@@ -672,6 +680,7 @@ namespace UltimateKtv
                         // 單音軌歌曲再由 MediaOpened 的處理者改成左/右聲道。否則多音軌歌曲會沿用上一首的左/右聲道
                         // 多音軌歌曲也要在這裡套用一次 af (選取音軌的 pan)，所以不經過 AudioChannel 的「沒變就不套用」
                         _audioChannel = 0;
+                        _gainCommandFailureLogged = false;
                         ApplyAudioFilters();
                         MediaOpened?.Invoke(this, EventArgs.Empty);
                         SetProperty("pause", "no"); // 設定都套用後才開始播放
@@ -1112,6 +1121,8 @@ namespace UltimateKtv
             if (_seekStep == 0) return;
             _seekStep = 0;
             _seekTimeout.Stop();
+            // seek 途中濾鏡圖依 af 字串重建過，這段期間 (暫停中) 拖曳的增益要在恢復播放前補上
+            ResendGain();
             if (_resumeAfterSeek && _fileLoaded)
             {
                 SetProperty("display-fps-override", "0"); // 使用者原本就暫停時保留 Pause() 的設定
@@ -1124,6 +1135,61 @@ namespace UltimateKtv
         {
             _seekStep = 0;
             _seekTimeout.Stop();
+        }
+
+        /// <summary>af 裡增益濾鏡的標籤，AudioAmplify 以 af-command 直接改它的值。</summary>
+        private const string GainFilterLabel = "gain";
+
+        /// <summary>增益倍率 (lavfi volume 的參數)：AudioAmplify% × MediaKit 的 +3 dB 基礎增益。</summary>
+        private string GainFactorText() =>
+            (_audioAmplify / 100.0 * MixerBaseBoost).ToString("0.####", CultureInfo.InvariantCulture);
+
+        // target 要指定 volume：預設的 all 會送到 graph 裡的每個濾鏡，最後一個不支援就回傳失敗 (值其實已改)
+        private string[] GainCommandArgs() =>
+            new[] { "af-command", GainFilterLabel, "volume", GainFactorText(), "volume" };
+
+        /// <summary>
+        /// 改增益 (音響增益值) 不重建濾鏡鏈。重設 af 時 mpv 會銷毀參數變了的濾鏡 (連同它手上的音訊)，
+        /// 濾鏡延遲因此少 0.2 秒以上時還會 refresh seek；拖曳滑桿每 15~100ms 一次，聽起來就是一連串雜音。
+        /// af-command 只改 volume 濾鏡的值，與 AudioMixerDS 直接換增益相同。
+        /// <para>
+        /// lavfi 濾鏡在 seek / 重設時依 af 字串重建，af-command 改的值會遺失，所以記下 af 字串是舊值 (_gainAfStale)：
+        /// 單音軌 seek、換音軌前寫回 af 字串 (反正要重建)；多音軌 seek 全程暫停，結束時補送 af-command；
+        /// 其他重設 (refresh seek、換音訊裝置) 在 PLAYBACK_RESTART 補送。
+        /// </para>
+        /// </summary>
+        private void SetGainLive()
+        {
+            _gainAfStale = true; // 先設：送出後、設定前若 mpv 剛好重設，PLAYBACK_RESTART 的補送才看得到
+            // 多音軌 seek 中 (暫停、濾鏡圖會再重建)：等 FinishMergedSeek 補送。這時重設 af 可能引發 refresh seek，
+            // 多出來的 PLAYBACK_RESTART 會讓 seek 步驟提早前進
+            if (_seekStep != 0) return;
+            // 不經過 Command()：沒在播歌時一定失敗，拖曳滑桿會每格寫一行 log
+            if (_ctx != IntPtr.Zero && !_closing && MpvNative.CommandUtf8(_ctx, GainCommandArgs()) >= 0) return;
+
+            // 濾鏡圖還沒建立 (沒在播、開檔中)：直接寫進 af。播放中失敗會走回重建濾鏡鏈 (會有雜音)，每首歌記一次
+            if (_fileLoaded && !_gainCommandFailureLogged)
+            {
+                _gainCommandFailureLogged = true;
+                AppLogger.Log($"[mpv] af-command gain failed while playing; rebuilding af instead (af={GetString("af")})");
+            }
+            ApplyAudioFilters();
+        }
+
+        /// <summary>即將重建音訊濾鏡 (單音軌 seek、換音軌)：把 af-command 改過的增益寫回 af 字串。</summary>
+        private void WriteGainToAf()
+        {
+            if (_gainAfStale) ApplyAudioFilters();
+        }
+
+        /// <summary>
+        /// 濾鏡已依 af 字串重建 (UI 執行緒)：af 字串是舊值時再送一次 af-command；
+        /// 送不出去就寫進 af (只重建一次，增益至少是對的)。
+        /// </summary>
+        private void ResendGain()
+        {
+            if (!_gainAfStale || _seekStep != 0 || !_fileLoaded) return;
+            if (Command(GainCommandArgs()) < 0) ApplyAudioFilters();
         }
 
         private void ApplyAudioFilters()
@@ -1145,15 +1211,14 @@ namespace UltimateKtv
                 case 3: filters.Add(VocalRemovalFilter); break;                        // 消人聲 (分頻 L−R)
             }
 
-            double gain = _audioAmplify / 100.0 * MixerBaseBoost;
-            filters.Add("lavfi=[volume=" + gain.ToString("0.####", CultureInfo.InvariantCulture) + ":precision=float]");
+            filters.Add("@" + GainFilterLabel + ":lavfi=[volume=" + GainFactorText() + ":precision=float]");
             // acompressor 的包絡追蹤與 AudioMixerDS 相同：env += (|x|−env)×coeff，coeff = 1/(ms×取樣率/4000)
             // → attack 0.001/樣本 = 83.3ms、release 0.00005/樣本 = 1666.7ms (48kHz)；ratio 20 為上限，接近 DS 的硬限制
             filters.Add("lavfi=[acompressor=threshold=0.9155:ratio=20:attack=83.33:release=1666.67:knee=1:detection=peak:link=maximum:makeup=1]");
             filters.Add("lavfi=[aeval=exprs=" + MixerSoftClip + "|" + MixerSoftClip + ":c=same]");
 
             // 注意：濾鏡參數錯誤時 mpv 仍回傳成功，只會在 log 出現 "Audio filter initialized failed"
-            SetProperty("af", string.Join(",", filters));
+            if (SetProperty("af", string.Join(",", filters)) >= 0) _gainAfStale = false;
         }
 
         // ---------- libmpv 呼叫包裝 ----------
