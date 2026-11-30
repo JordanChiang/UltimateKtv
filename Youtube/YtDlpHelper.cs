@@ -603,8 +603,20 @@ namespace UltimateKtv
 
                 // Attempt 2 also failed, or the error is permanent
                 AppLogger.LogError($"[YouTube Download] yt-dlp failed for video '{videoId}' (attempt {attempt}, permanent={isPermanentError}, ExitCode: {process.ExitCode}). Error: {stderrText}");
-                throw new Exception(Loc.T("Ytdlp.Failed", process.ExitCode, stderrText));
+                throw new Exception(Loc.T("Ytdlp.Failed", process.ExitCode, ErrorLines(stderrText)));
             }
+        }
+
+        /// <summary>
+        /// 給使用者看的 yt-dlp 失敗原因：只留 "ERROR:" 開頭的行 (stderr 常夾一堆 WARNING)；沒有時用整段 stderr。完整內容另寫在 log。
+        /// </summary>
+        private static string ErrorLines(string stderrText)
+        {
+            var errors = stderrText.Split('\n')
+                .Select(l => l.Trim())
+                .Where(l => l.StartsWith("ERROR:", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            return errors.Length > 0 ? string.Join("\n", errors) : stderrText;
         }
     }
 }

@@ -28,6 +28,7 @@ namespace UltimateKtv
             }
 
             bool highQuality = SettingsManager.Instance.CurrentSettings.HighQualityYoutube;
+            Exception ytDlpError;
             try
             {
                 await YtDlpHelper.DownloadVideoAsync(videoId, filePath, highQuality, progress, cancellationToken, status);
@@ -39,6 +40,7 @@ namespace UltimateKtv
             }
             catch (Exception ex)
             {
+                ytDlpError = ex;
                 AppLogger.Log($"YouTube Download: yt-dlp engine failed ({ex.Message}), trying YoutubeExplode fallback...");
             }
 
@@ -51,7 +53,9 @@ namespace UltimateKtv
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 AppLogger.Log($"YouTube Download: YoutubeExplode fallback also failed: {ex.Message}");
-                throw;
+                // 兩個引擎的原因都帶出去：只看備援的訊息 (例如 "Video '...' is not available.") 會誤以為影片已失效，
+                // 真正的原因常在 yt-dlp (被要求登入驗證、版本太舊…)
+                throw new Exception($"{ytDlpError.Message}\nYoutubeExplode: {ex.Message}", ex);
             }
         }
 
