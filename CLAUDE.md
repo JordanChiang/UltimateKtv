@@ -24,6 +24,7 @@ dotnet test Tests/UltimateKtv.Tests/UltimateKtv.Tests.csproj -p:Platform=x64 --f
 - `YoutubeFormatNetworkTests` (`Category=Network`) 會實際連 YouTube，用 repo 的 `Tools/yt-dlp.exe` 與 YoutubeExplode 確認下載仍選到高畫質 H.264 + AAC-LC 128k 並能下載音訊。預設會跑，沒有網路時會失敗；失敗時先 `Tools/yt-dlp.exe -U` 更新再判斷是否 YouTube 改版。
 
 - 平台只有 x86 / x64，沒有 Any CPU。x64 輸出 `UltimateKtv.exe` 並使用 `Codec\`；x86 輸出 `UltimateKtv_x86.exe` 並使用 `Codec_x86\`。`dotnet sln add` 會加入 Any CPU 設定，需手動改成只有 x86/x64。
+- x86 的 apphost 由 csproj 的 `SetAppHostLargeAddressAware` (接在 `_CreateAppHost` 後，build 與單一檔案 publish 都經過) 打開 LargeAddressAware：沒有它只有 2 GB 位址空間，一般歌播放時虛擬記憶體已約 1.7 GB，播 4K 影片 (mpv 主播放 + 預覽一起解碼) 就用完，WPF 文字排版丟 `COMException 0x80070008`、Access 丟 `System resource exceeded`。
 - `libmpv-2.dll` 超過 GitHub 檔案上限不在 repo 中；build 前的 `FetchLibmpv` target 會呼叫 `Tools/Get-Libmpv.ps1` 下載。x86 必須用 20260412 版 (之後的 i686 版初始化即 abort)。
 - PostBuild 會把輸出目錄的 `*.dll` 搬到 `libs\`，並複製 Codec、Images 與 Updater exe；輸出根目錄看不到相依 DLL 是正常的。
 - 單一檔案發佈時 `MaterialDesignThemes.Wpf.dll` 刻意不包進 exe，放在 `libs\win-x64\` / `libs\win-x86\` (csproj 的 `ExcludeMaterialDesignFromSingleFile` + `MovePublishedFiles`，`App.OnAssemblyResolve` 先找這裡)：它的圖示名 `MCircle` 和 `UltimateKtv.dll` 的 `DownloadProgress` / `DownloadError` / `UserControl` 等字串湊在同一個檔案時，會符合社群 YARA 規則 `Hangover_Smackdown_Downloader`，Hybrid Analysis 會把 exe 判成 malicious。之後要讓其他 DLL 不包進 exe 也走同一條路徑。

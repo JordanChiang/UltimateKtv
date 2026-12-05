@@ -147,6 +147,41 @@
     </ItemGroup>
   </Target>
 
+  <!-- x86 apphost 預設沒有 LargeAddressAware，在 64 位元 Windows 上也只有 2GB 位址空間：
+       播 4K 影片時 mpv 主播放 + 預覽一起解碼，位址空間用完，WPF 文字排版 (COMException 0x80070008)
+       與 Access (System resource exceeded) 接連失敗。在 apphost 產生後 (build 與單一檔案 publish 都用這個檔)
+       把 PE 標頭的 IMAGE_FILE_LARGE_ADDRESS_AWARE 打開，64 位元 Windows 上可用到 4GB。
+       apphost 的 PE checksum 是 0 (不檢查)，改旗標不必重算 -->
+  <UsingTask TaskName="SetLargeAddressAware" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <ExePath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const ushort MachineI386 = 0x14C, LargeAddressAware = 0x20;
+        using (var fs = new System.IO.FileStream(ExePath, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite))
+        {
+            var br = new System.IO.BinaryReader(fs);
+            fs.Position = 0x3C;
+            int pe = br.ReadInt32();
+            fs.Position = pe;
+            if (br.ReadUInt32() != 0x00004550) { Log.LogError("SetLargeAddressAware: not a PE file: " + ExePath); return false; }
+            ushort machine = br.ReadUInt16();
+            if (machine != MachineI386) return true; // 只處理 32 位元
+            fs.Position = pe + 22;
+            ushort ch = br.ReadUInt16();
+            if ((ch & LargeAddressAware) != 0) return true; // 已設定：不寫檔，保留時間戳記讓增量建置維持最新
+            fs.Position = pe + 22;
+            new System.IO.BinaryWriter(fs).Write((ushort)(ch | LargeAddressAware));
+            Log.LogMessage(MessageImportance.High, "LargeAddressAware set: " + ExePath);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="SetAppHostLargeAddressAware" AfterTargets="_CreateAppHost" Condition="'$(AppHostIntermediatePath)' != '' And Exists('$(AppHostIntermediatePath)')">
+    <SetLargeAddressAware ExePath="$(AppHostIntermediatePath)" />
+  </Target>
+
   <!-- 主程式單獨 build (例如 dotnet build UltimateKtv.csproj) 不會自動建 Updater
        (無 ProjectReference，走連結原始碼)，但下方 PostBuild 需要 Updater exe；缺少時先在此建好。
        RemoveProperties 擋掉主程式的 OutDir 等傳染，讓 Updater 固定建到自己的
