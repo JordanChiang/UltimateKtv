@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    測試腳本用的 Access 歌庫小工具 (例如 scripts/test-youtube-favorites.ps1)：
+    Windows PowerShell 5.1 載不進 netstandard2.1 的 JetDatabaseWriter，所以由這支 .NET 8 程式代為讀寫 mdb。
+    直接連結主程式的 AccessDatabase.cs，SQL 與主程式走同一個直譯器，不需要安裝 ACE。
+    不在 UltimateKtv.sln 裡 (腳本執行時自行 build)；主程式 csproj 以 DefaultItemExcludes 排除 scripts\**。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Library\AccessDatabase.cs" Link="Linked\Library\AccessDatabase.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="JetDatabaseWriter" Version="2.0.0" />
+  </ItemGroup>
+
+</Project>

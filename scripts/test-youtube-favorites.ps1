@@ -17,6 +17,7 @@
     6. quit 正常結束 (逾時才結束自己啟動的行程)，檢查這次執行的 log 沒有例外，還原備份。
 
   只支援 Access 歌庫 (執行資料夾有 CrazySong.db 時會改用 SQLite，這裡直接中止)。
+  歌庫由 scripts\MdbTool (連結主程式 AccessDatabase.cs 的 .NET 8 小工具) 讀寫，不需要安裝 ACE；需要 dotnet SDK 以便 build 它。
   只結束自己啟動的行程；同一資料夾已有程式在執行時中止 (不要碰使用者正在用的程式)。
 
 .EXAMPLE
@@ -67,22 +68,22 @@ function Wait-Until([scriptblock]$condition, [int]$seconds = $TimeoutSeconds) {
     return $false
 }
 
+# 歌庫讀寫交給 MdbTool (見 scripts\MdbTool)：Windows PowerShell 5.1 載不進 JetDatabaseWriter，也不依賴 ACE。
+# 參數：整數寫成 i:123，其餘當字串。
+$mdbTool = $null
+function Invoke-MdbTool([string[]]$arguments) {
+    $output = & dotnet $mdbTool @arguments
+    if ($LASTEXITCODE -ne 0) { throw "MdbTool 失敗 ($($arguments[0]))。" }
+    return $output
+}
+
 function Invoke-Db([string]$sql, [object[]]$params = @()) {
-    $conn = New-Object System.Data.OleDb.OleDbConnection("Provider=Microsoft.ACE.OLEDB.12.0;Data Source=$mdb")
-    $conn.Open()
-    try {
-        $cmd = $conn.CreateCommand()
-        $cmd.CommandText = $sql
-        foreach ($p in $params) { [void]$cmd.Parameters.AddWithValue('?', $p) }
-        return $cmd.ExecuteNonQuery()
-    } finally { $conn.Close() }
+    $arguments = @('exec', $mdb, $sql) + @($params | ForEach-Object { if ($_ -is [int]) { "i:$_" } else { [string]$_ } })
+    return [int](Invoke-MdbTool $arguments | Select-Object -Last 1)
 }
 
 function Get-DbTables {
-    $conn = New-Object System.Data.OleDb.OleDbConnection("Provider=Microsoft.ACE.OLEDB.12.0;Data Source=$mdb")
-    $conn.Open()
-    try { return @($conn.GetSchema('Tables').Rows | Where-Object { $_.TABLE_TYPE -eq 'TABLE' } | ForEach-Object { $_.TABLE_NAME }) }
-    finally { $conn.Close() }
+    return @(Invoke-MdbTool @('tables', $mdb))
 }
 
 function FavoriteIds([string]$userId) {
@@ -95,6 +96,7 @@ if (-not (Test-Path $exe)) { throw "找不到 $exe，請先 build。" }
 if (-not (Test-Path $mdb)) { throw "找不到 $mdb。" }
 if (Test-Path (Join-Path $AppDir 'CrazySong.db')) { throw "執行資料夾有 CrazySong.db (SQLite)，這個腳本只支援 Access 歌庫。" }
 if (-not (Test-Path $ffmpeg)) { throw "找不到 ffmpeg.exe。" }
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { throw "找不到 dotnet (需要 SDK 來 build scripts\MdbTool)。" }
 $running = Get-Process UltimateKtv* -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) }
 if ($running) { throw "這個資料夾的程式正在執行 (PID $($running.Id -join ', '))，請先關閉。" }
 $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
@@ -109,6 +111,12 @@ $proc = $null
 $logLinesBefore = 0
 
 try {
+    # ---------- 0. 歌庫小工具 ----------
+    $toolDir = Join-Path $work 'MdbTool'
+    & dotnet build (Join-Path $PSScriptRoot 'MdbTool\MdbTool.csproj') -c Release -o $toolDir -nologo -v q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "build scripts\MdbTool 失敗。" }
+    $mdbTool = Join-Path $toolDir 'MdbTool.dll'
+
     # ---------- 1. 備份 ----------
     foreach ($f in 'CrazySong.mdb', 'settings.json', 'themesettings.json') {
         $src = Join-Path $AppDir $f

@@ -143,7 +143,7 @@ namespace UltimateKtv
                 // SQLite does not enforce TEXT lengths, so this only applies to Access.
                 if (Db.IsAccess)
                 {
-                    FixUserTableSchema(databaseFile);
+                    FixUserTableSchema();
                 }
 
 
@@ -402,7 +402,7 @@ namespace UltimateKtv
             // SQLite does not enforce TEXT lengths, so only Access needs the column widened
             if (Db.IsAccess)
             {
-                EnsureYoutubeNameColumnLength(Db.FilePath);
+                EnsureYoutubeNameColumnLength();
             }
 
             try
@@ -422,33 +422,23 @@ namespace UltimateKtv
         /// <summary>
         /// Widens YoutubeSongList.Name to TEXT(255) if it is shorter, then records the real length so writes never exceed it.
         /// </summary>
-        private static void EnsureYoutubeNameColumnLength(string databasePath)
+        private static void EnsureYoutubeNameColumnLength()
         {
             try
             {
-                using var conn = DbHelper.Access.OpenConn(databasePath);
-                int ReadNameLength()
-                {
-                    var columns = conn.GetSchema("Columns", new string?[] { null, null, "YoutubeSongList", "Name" });
-                    if (columns.Rows.Count == 0 || columns.Rows[0]["CHARACTER_MAXIMUM_LENGTH"] is not object lenObj || lenObj == DBNull.Value) return 0;
-                    return Convert.ToInt32(lenObj);
-                }
-
-                int len = ReadNameLength();
+                int len = Db.Access.GetTextColumnLength("YoutubeSongList", "Name") ?? 0;
                 if (len > 0 && len < 255)
                 {
                     try
                     {
-                        using var cmd = conn.CreateCommand();
-                        cmd.CommandText = "ALTER TABLE YoutubeSongList ALTER COLUMN Name TEXT(255)";
-                        cmd.ExecuteNonQuery();
+                        Db.Access.SetTextColumnLength("YoutubeSongList", "Name", 255);
                         AppLogger.Log($"DB Write: Widened YoutubeSongList.Name from {len} to 255.");
                     }
                     catch (Exception ex)
                     {
                         AppLogger.Log($"Failed to widen YoutubeSongList.Name ({len}): {ex.Message}");
                     }
-                    len = ReadNameLength();
+                    len = Db.Access.GetTextColumnLength("YoutubeSongList", "Name") ?? 0;
                 }
                 if (len > 0) SongLibrary.YoutubeNameMaxLength = Math.Min(len, 255);
             }
@@ -614,148 +604,24 @@ namespace UltimateKtv
             }
         }
         /// <summary>
-        /// Checks if the ktv_User table columns need to be expanded and executes the ALTER TABLE command if so.
-        /// This is a "best effort" fix to support longer User IDs (timestamps).
+        /// 把 ktv_User.User_Id、ktv_Favorite.User_Id 改回 CrazyKTV 的 12 字，ktv_User.User_Name 改成 255 字
+        /// (舊版改過這些長度)。長度已正確時不動；會截斷既有資料時不改並記 log。
         /// </summary>
-        /// <param name="databasePath">Path to the Access database file.</param>
-        /// <summary>
-        /// Checks if the ktv_User table columns need to be expanded and executes the ALTER TABLE command if so.
-        /// This is a "best effort" fix to support longer User IDs (timestamps).
-        /// </summary>
-        /// <param name="databasePath">Path to the Access database file.</param>
-        private static void FixUserTableSchema(string databasePath)
+        private static void FixUserTableSchema()
         {
-            try
+            foreach (var (table, column, length) in new[] { ("ktv_User", "User_Id", 12), ("ktv_User", "User_Name", 255), ("ktv_Favorite", "User_Id", 12) })
             {
-                // We must use GetSchema to reliably get the CHARACTER_MAXIMUM_LENGTH.
-                // DataTable from Select * often returns valid MaxLength for OLEDB unless it's Memo,
-                // but GetSchema is the source of truth for the engine.
-                using (var conn = DbHelper.Access.OpenConn(databasePath))
+                try
                 {
-                    // "Columns" schema: [TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME]
-                    var restrictions = new string?[] { null, null, "ktv_User", null };
-                    var columns = conn.GetSchema("Columns", restrictions);
-
-                    foreach (DataRow row in columns.Rows)
-                    {
-                        var colName = row["COLUMN_NAME"]?.ToString();
-                        long maxLen = 0;
-
-                        if (row.Table.Columns.Contains("CHARACTER_MAXIMUM_LENGTH"))
-                        {
-                            var lenObj = row["CHARACTER_MAXIMUM_LENGTH"];
-
-                            if (lenObj != null && lenObj != DBNull.Value)
-                            {
-                                maxLen = Convert.ToInt64(lenObj);
-                            }
-                        }
-
-                        // Check for User_Id or User_Name
-                        // to compatible with CrazyKtv DB, User_Id to 12
-                        if (string.Equals(colName, "User_Id", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (maxLen > 0 && maxLen != 12)
-                            {
-                                Debug.WriteLine($"[Schema Fix] ktv_User->{colName} length is {maxLen}, expanding to 12...");
-                                try
-                                {
-                                    // We need a separate command/connection or close and reopen? 
-                                    // We can execute on the same connection if we're careful, but ExecuteNonQuery opens its own.
-                                    // To avoid "file in use", we should close this connection first OR use a command on THIS connection.
-                                    // Since DbHelper.Access.ExecuteNonQuery creates a NEW connection, we must close this one first?
-                                    // Actually, let's just use a command on the CURRENT connection to be safe/efficient.
-                                    using (var cmd = conn.CreateCommand())
-                                    {
-                                        cmd.CommandText = $"ALTER TABLE ktv_User ALTER COLUMN {colName} TEXT(12)";
-                                        cmd.ExecuteNonQuery();
-                                    }
-                                    Debug.WriteLine($"[Schema Fix] ktv_User->{colName} expanded successfully.");
-                                }
-                                catch (Exception ex)
-                                {
-                                    Debug.WriteLine($"[Schema Fix] Failed to expand ktv_User->{colName}: {ex.Message}");
-                                }
-                            }
-                        }
-                        // to compatible with CrazyKtv DB, User_Name to 255
-                        if (string.Equals(colName, "User_Name", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (maxLen > 0 && maxLen != 255)
-                            {
-                                Debug.WriteLine($"[Schema Fix] {colName} length is {maxLen}, expanding to 255...");
-                                try
-                                {
-                                    // We need a separate command/connection or close and reopen? 
-                                    // We can execute on the same connection if we're careful, but ExecuteNonQuery opens its own.
-                                    // To avoid "file in use", we should close this connection first OR use a command on THIS connection.
-                                    // Since DbHelper.Access.ExecuteNonQuery creates a NEW connection, we must close this one first?
-                                    // Actually, let's just use a command on the CURRENT connection to be safe/efficient.
-                                    using (var cmd = conn.CreateCommand())
-                                    {
-                                        cmd.CommandText = $"ALTER TABLE ktv_User ALTER COLUMN {colName} TEXT(255)";
-                                        cmd.ExecuteNonQuery();
-                                    }
-                                    Debug.WriteLine($"[Schema Fix] ktv_User->{colName} expanded successfully.");
-                                }
-                                catch (Exception ex)
-                                {
-                                    Debug.WriteLine($"[Schema Fix] Failed to expand ktv_User->{colName}: {ex.Message}");
-                                }
-                            }
-                        }
-                    }
-
-                    restrictions = new string?[] { null, null, "ktv_Favorite", null };
-                    columns = conn.GetSchema("Columns", restrictions);
-                    foreach (DataRow row in columns.Rows)
-                    {
-                        var colName = row["COLUMN_NAME"]?.ToString();
-                        long maxLen = 0;
-
-                        if (row.Table.Columns.Contains("CHARACTER_MAXIMUM_LENGTH"))
-                        {
-                            var lenObj = row["CHARACTER_MAXIMUM_LENGTH"];
-
-                            if (lenObj != null && lenObj != DBNull.Value)
-                            {
-                                maxLen = Convert.ToInt64(lenObj);
-                            }
-                        }
-
-                        // Check for User_Id
-                        // to compatible with CrazyKtv DB, User_Id to 12
-                        if (string.Equals(colName, "User_Id", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (maxLen > 0 && maxLen != 12)
-                            {
-                                Debug.WriteLine($"[Schema Fix] ktv_Favorite->{colName} length is {maxLen}, expanding to 12...");
-                                try
-                                {
-                                    // We need a separate command/connection or close and reopen? 
-                                    // We can execute on the same connection if we're careful, but ExecuteNonQuery opens its own.
-                                    // To avoid "file in use", we should close this connection first OR use a command on THIS connection.
-                                    // Since DbHelper.Access.ExecuteNonQuery creates a NEW connection, we must close this one first?
-                                    // Actually, let's just use a command on the CURRENT connection to be safe/efficient.
-                                    using (var cmd = conn.CreateCommand())
-                                    {
-                                        cmd.CommandText = $"ALTER TABLE ktv_Favorite ALTER COLUMN {colName} TEXT(12)";
-                                        cmd.ExecuteNonQuery();
-                                    }
-                                    Debug.WriteLine($"[Schema Fix] ktv_Favorite->{colName} expanded successfully.");
-                                }
-                                catch (Exception ex)
-                                {
-                                    Debug.WriteLine($"[Schema Fix] Failed to expand ktv_Favorite->{colName}: {ex.Message}");
-                                }
-                            }
-                        }
-                    }
+                    int? current = Db.Access.GetTextColumnLength(table, column);
+                    if (current is not > 0 || current == length) continue;
+                    Db.Access.SetTextColumnLength(table, column, length);
+                    AppLogger.Log($"DB Write: [Schema Fix] {table}.{column} length {current} -> {length}");
                 }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[Schema Fix] Error checking schema: {ex.Message}");
+                catch (Exception ex)
+                {
+                    AppLogger.Log($"[Schema Fix] Failed to change {table}.{column} to {length}: {ex.Message}");
+                }
             }
         }
 

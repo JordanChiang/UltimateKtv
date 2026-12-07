@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\..\Playback\*.cs" Link="Linked\Playback\%(Filename)%(Extension)" />
     <Compile Include="..\..\Infrastructure\AppLogger.cs" Link="Linked\Infrastructure\AppLogger.cs" />
+    <Compile Include="..\..\Library\AccessDatabase.cs" Link="Linked\Library\AccessDatabase.cs" />
     <Compile Include="..\..\Library\Db.cs" Link="Linked\Library\Db.cs" />
     <Compile Include="..\..\Library\DbHelper.cs" Link="Linked\Library\DbHelper.cs" />
     <Compile Include="..\..\Library\DataTableExtension.cs" Link="Linked\Library\DataTableExtension.cs" />
@@ -45,7 +46,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="System.Data.OleDb" Version="10.0.13" />
+    <PackageReference Include="JetDatabaseWriter" Version="2.0.0" />
     <PackageReference Include="System.Data.SQLite" Version="2.0.4" />
     <!-- System.Data.SQLite 2.x 不附原生 e_sqlite3，測試用 SQLite 歌庫時另外帶入 -->
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />

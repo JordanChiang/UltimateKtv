@@ -163,11 +163,11 @@ C. 系統廣播 (音量 / 音調 / 聲道 / 狀態) 提示
 | **使用者介面 (UI)** | WPF (Windows Presentation Foundation) |
 | **目標平台 (Platform)** | x86 / x64 |
 | **開發工具 (IDE)** | Visual Studio 2022 |
-| **核心套件 (NuGet)** | <ul><li>`MaterialDesignThemes` / `MaterialDesignColors` (UI 視覺框架)</li><li>`Microsoft.AspNetCore.Server.Kestrel` (內建網頁伺服器)</li><li>`System.Data.OleDb` (Access 歌庫存取)；`System.Data.SQLite` + `SQLitePCLRaw.lib.e_sqlite3` (SQLite 歌庫)</li><li>`YoutubeExplode` (YouTube 解析，yt-dlp 失敗時的退路)</li><li>`NAudio` (錄音)</li><li>`Newtonsoft.Json` (網頁點歌 API、更新檢查)</li><li>`QRCoder` (網頁點歌 QR Code 產生)</li></ul> |
+| **核心套件 (NuGet)** | <ul><li>`MaterialDesignThemes` / `MaterialDesignColors` (UI 視覺框架)</li><li>`Microsoft.AspNetCore.Server.Kestrel` (內建網頁伺服器)</li><li>`JetDatabaseWriter` (Access 歌庫存取，純 managed、不需 Access 引擎)；`System.Data.SQLite` + `SQLitePCLRaw.lib.e_sqlite3` (SQLite 歌庫)</li><li>`YoutubeExplode` (YouTube 解析，yt-dlp 失敗時的退路)</li><li>`NAudio` (錄音)</li><li>`Newtonsoft.Json` (網頁點歌 API、更新檢查)</li><li>`QRCoder` (網頁點歌 QR Code 產生)</li></ul> |
 | **播放引擎 (DirectShow)** | `CrazyKTV_MediaKit`、`DirectShowLib-2005`、LAV Filters (分離/影像/音訊解碼)、`SoundTouchDS` (升降調)、`AudioMixerDS` (消人聲、增益、限制器)，放在 `Codec/` (x64) 與 `Codec_x86/` (x86) |
 | **播放引擎 (libmpv，預設)** | `libmpv-2.dll` 超過 GitHub 檔案上限不在 repo 中，建置時由 `Tools/Get-Libmpv.ps1` 自動下載 (x86 固定 20260412 版) |
 | **外部工具** | `Tools/yt-dlp.exe` (x64 版用) 與 `Tools/yt-dlp_x86.exe` (x86 版用，32 位元 Windows 也能執行) 下載 YouTube、`Tools/ffmpeg.exe` (影像與音訊合併) |
-| **執行需求** | 需安裝 .NET 8 Desktop Runtime (x64 版用 x64、x86 版用 x86 的 Runtime)；x64 版讀取 Access 歌庫需安裝 Microsoft Access Database Engine (ACE.OLEDB.12.0)，x86 版使用 Windows 內建的 Jet 4.0；使用 SQLite 歌庫時兩者都不需要 |
+| **執行需求** | 需安裝 .NET 8 Desktop Runtime (x64 版用 x64、x86 版用 x86 的 Runtime)；Access 歌庫 (`CrazySong.mdb`) 與 SQLite 歌庫都不需另外安裝 Microsoft Access Database Engine |
 | **測試** | xUnit (`Tests/UltimateKtv.Tests`) |
 
 **建置與測試**

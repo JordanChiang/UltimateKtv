@@ -45,7 +45,7 @@ It works with song libraries in the CrazyKTV format (Access `CrazySong.mdb` or S
 Requirements:
 
 - Windows 10 / 11.
-- The x64 build needs the Microsoft Access Database Engine (ACE.OLEDB.12.0) to read an Access library (`CrazySong.mdb`); the x86 build uses the Jet 4.0 engine built into Windows. Neither is needed with a SQLite library (`CrazySong.db`).
+- Neither an Access library (`CrazySong.mdb`) nor a SQLite library (`CrazySong.db`) needs the Microsoft Access Database Engine to be installed.
 - Songs are added and managed with the CrazyKTV song manager (SongMgr, `CrazyKTV_SongMgr.exe`). When `CrazySong.db` exists in the program folder it is used instead of `CrazySong.mdb`; SongMgr can export it from the Access library.
 
 To change the interface language, open the settings window and pick one under **UI Language**.
@@ -69,7 +69,7 @@ dotnet test Tests/UltimateKtv.Tests/UltimateKtv.Tests.csproj -p:Platform=x64 --f
 
 x64 produces `UltimateKtv.exe` and uses `Codec\`; x86 produces `UltimateKtv_x86.exe` and uses `Codec_x86\`. `libmpv-2.dll` is too large for GitHub and is downloaded during the build by `Tools/Get-Libmpv.ps1`.
 
-Main dependencies: MaterialDesignThemes, Kestrel (built-in web server), System.Data.OleDb / System.Data.SQLite, YoutubeExplode, NAudio, Newtonsoft.Json, QRCoder; playback uses libmpv or DirectShow with LAV Filters; YouTube downloads use yt-dlp and FFmpeg.
+Main dependencies: MaterialDesignThemes, Kestrel (built-in web server), JetDatabaseWriter (Access, pure managed) / System.Data.SQLite, YoutubeExplode, NAudio, Newtonsoft.Json, QRCoder; playback uses libmpv or DirectShow with LAV Filters; YouTube downloads use yt-dlp and FFmpeg.
 
 ## Contributing
 

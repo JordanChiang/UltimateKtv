@@ -282,7 +282,6 @@ namespace UltimateKtv
                         Volume = 30
                     };
                     SongLibrary.RecordYoutubeSong(item.SongId, item.SongName, item.FilePath, item.Language, item.Volume, track);
-                    System.Threading.Thread.Sleep(5); // Pause to prevent OleDb AccessViolation
                 }
             });
             stopwatch.Stop();

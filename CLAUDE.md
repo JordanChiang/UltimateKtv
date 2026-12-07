@@ -42,11 +42,12 @@ dotnet test Tests/UltimateKtv.Tests/UltimateKtv.Tests.csproj -p:Platform=x64 --f
 | :--- | :--- |
 | `Updater` (net471, 一律 x86) | `Update/ZipHelper.cs` |
 | `StyleSimulator` | `Settings/AppSettings.cs`, `Themes/ThemeSettings.cs`, `Themes/NavMenu.cs`, `Themes/RowStyleBrushes.cs`, `Themes/AmbientBackground.cs`, `Themes/MicroFx.cs` |
-| `Tests/UltimateKtv.Tests` | `Playback/*.cs`, `Infrastructure/AppLogger.cs`, `Library/` 的 `Db.cs`、`DbHelper.cs`、`DataTableExtension.cs`、`AudioChannel.cs`、`SongLibrary.cs`、`Song.cs`、`Singer.cs`、`SongQuery.cs`, `Lyrics/LyricsSource.cs`, `Youtube/YoutubeVideoId.cs`, `Youtube/YoutubeRecordId.cs`, `Youtube/YoutubeDuration.cs`, `Youtube/YoutubeDownloadQueue.cs`, `Youtube/YoutubeFormat.cs`, `Settings/AppSettings.cs`, `Settings/SettingsJson.cs`, `Themes/ThemeSettings.cs`, `Themes/NavMenu.cs`, `Remote/WebCultureMatcher.cs`, `Remote/RemoteCommands.cs`, `Player/MpvNative.cs`, `Player/DirectShowAudioRenderer.cs`, `Update/UpdateManifest.cs` |
+| `scripts/MdbTool` (測試腳本用，不在 sln 裡) | `Library/AccessDatabase.cs` |
+| `Tests/UltimateKtv.Tests` | `Playback/*.cs`, `Infrastructure/AppLogger.cs`, `Library/` 的 `AccessDatabase.cs`、`Db.cs`、`DbHelper.cs`、`DataTableExtension.cs`、`AudioChannel.cs`、`SongLibrary.cs`、`Song.cs`、`Singer.cs`、`SongQuery.cs`, `Lyrics/LyricsSource.cs`, `Youtube/YoutubeVideoId.cs`, `Youtube/YoutubeRecordId.cs`, `Youtube/YoutubeDuration.cs`, `Youtube/YoutubeDownloadQueue.cs`, `Youtube/YoutubeFormat.cs`, `Settings/AppSettings.cs`, `Settings/SettingsJson.cs`, `Themes/ThemeSettings.cs`, `Themes/NavMenu.cs`, `Remote/WebCultureMatcher.cs`, `Remote/RemoteCommands.cs`, `Player/MpvNative.cs`, `Player/DirectShowAudioRenderer.cs`, `Update/UpdateManifest.cs` |
 
 搬移或改名這些檔案時，要一併改上述專案 csproj 的 `Include` 路徑。
 
-因此 `Playback/` 底下的檔案必須維持不依賴 WPF / 播放引擎；與 player 的 adapter (`PlayerTarget`) 放在 `MainWindow.Player.cs`。主程式 csproj 用 `DefaultItemExcludes` 排除 `Updater\**`、`StyleSimulator\**`、`Tests\**`。
+因此 `Playback/` 底下的檔案必須維持不依賴 WPF / 播放引擎；與 player 的 adapter (`PlayerTarget`) 放在 `MainWindow.Player.cs`。主程式 csproj 用 `DefaultItemExcludes` 排除 `Updater\**`、`StyleSimulator\**`、`Tests\**`、`scripts\**`。
 
 ## 架構
 
@@ -82,7 +83,8 @@ libmpv 的影片是原生視窗，WPF 元素疊不上去：電視畫面的跑馬
 歌詞來源的規則在 `Lyrics/LyricsSource` (同檔名字幕檔 `.ass` > `.ssa` > `.srt` > 內嵌預設字幕軌 > `.lrc`，一次一種)：字幕檔在開檔前由 `PlayerTarget` 交給引擎 (`UKtvPlayer.SubtitleFile`)，內嵌軌與 `.lrc` 在 MediaOpened 才決定 (`LoadLyricsForSong`)；`.lrc` 由程式畫在電視疊加層，其他由引擎渲染。mpv 用 `sub-files` (關掉 `sub-auto`，否則會把 `.lrc`、`歌名.zh-TW.srt` 也載入)；DirectShow 由 MediaKit 的 VSFilter 畫，VSFilter 會載入所有同名開頭的字幕檔、沒有 BOM 一律當 ANSI，所以 MediaKit 交給它的是暫存資料夾裡改了唯一檔名的複本 (合法 UTF-8 補 BOM)。`.srt` 的外觀沿用 LRC 歌詞 (`VideoDisplayWindow.GetPlainSubtitleStyle`)，`.ass` 一律照檔案；DirectShow 只套得上字型、字級、粗體、顏色與有無陰影 (VSFilter 的 `put_TextSettings` 沒有底部距離、陰影位移/顏色，固定 2 px)，mpv 全部套用。兩個平台的 `vsfilter.dll` 都是 MPC-HC 官方 GitHub release 1.7.13 的 standalone filters (原本 x86 的 1.7.17 nightly 用 `put_TextSettings` 設 `.srt` 外觀時陰影/外框會畫錯位置)。
 
 ### 歌庫 / 資料庫
-- **`Db`** — 唯一的資料庫入口。執行目錄有 `CrazySong.db` 就用 SQLite，否則用 `CrazySong.mdb` (Access：x64 用 ACE.OLEDB.12.0、x86 用 Jet 4.0)。SQL 一律用 `?` 位置參數；兩種資料庫的 SQL 差異 (例如 `IIF` vs `COALESCE`) 用 `Db.IsAccess` 分支。決定資料庫種類的是靜態建構子，測試必須在第一次碰 `Db` 前建立 SQLite 檔。
+- **`Db`** — 唯一的資料庫入口。執行目錄有 `CrazySong.db` 就用 SQLite，否則用 `CrazySong.mdb` (Access)。SQL 一律用 `?` 位置參數；兩種資料庫的 SQL 差異 (例如 `IIF` vs `COALESCE`) 用 `Db.IsAccess` 分支。
+  Access 由 **`Library/AccessDatabase`** 以純 managed 的 `JetDatabaseWriter` 直接讀寫 mdb (不需 ACE / Jet OLE DB，x86/x64 同一條路徑)。套件沒有 SQL 引擎，`AccessDatabase` 只直譯程式用到的子集 (單表 SELECT/UPDATE/DELETE/INSERT/CREATE TABLE，`WHERE` 支援 `= <> < >`、`IS NULL`、`AND/OR/NOT`、`IIF`、`+`；沒有 `LIKE`、`JOIN`、`ALTER`、其他函式)，不支援的語法丟 `NotSupportedException`：新增 Access 會跑到的 SQL 時要確認它支援 (或擴充它並在 `AccessDatabaseTests` 加測試)。字串比較分大小寫 (同 SQLite)。每次操作重新開檔，以共用模式開啟並忽略既有 `.ldb`，讓 SongMgr 同時開著歌庫也能讀寫；套件沒有 `ALTER COLUMN`，改欄位長度用 `AccessDatabase.SetTextColumnLength` (在一個交易裡以新長度重建資料表：欄位順序、屬性、索引照舊；會截斷資料或表有關聯時拒絕)，啟動時用它修正 `YoutubeSongList.Name` 與 `ktv_User` / `ktv_Favorite` 的長度。決定資料庫種類的是靜態建構子，測試必須在第一次碰 `Db` 前建立 SQLite 檔。
   `CrazySong.db` 由 CrazyKTV 加歌程式 (SongMgr) 的「匯出 SQLite 資料庫」從 mdb 產生 (本程式不轉檔)；其 `DATETIME` 欄位讀取時會被解析成 `DateTime`，只認 `yyyy-MM-dd HH:mm:ss`，寫入日期要用這個格式，否則整張表讀不出來。原生 `e_sqlite3.dll` 來自 `SQLitePCLRaw.lib.e_sqlite3` (csproj 的 `TrimSqliteNative` 只留當前平台)。
 - **`SongDatas`** — 啟動時從 DB 載入的記憶體快取 (歌曲、歌星、語系、年代…)，查詢都打記憶體而不是 DB。歌星是有型別的 `Singer` (`Library/Singer.cs`，原始欄位在 `Columns`)。
 - **`SongQuery`** — 新歌、排行、語系篩選、快速搜尋、歌星的歌與歌曲排序的規則，以及歌星清單 (只留有歌的歌星與排序、主畫面歌手類別按鈕、快速搜尋歌星、手機歌星篩選)；主畫面、隨機播放、手機點歌共用。外部條件由 `SongQueryOptions` 傳入 (不自己讀設定或系統時間)，所以可純測試。
