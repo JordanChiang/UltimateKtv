@@ -92,6 +92,37 @@ function Get-VtFileReport($sha) {
     }
 }
 
+# 上傳檔案，回傳分析 id。不用 Invoke-RestMethod -Form：它產生的 multipart 把 boundary 加上引號、
+# 檔名多帶 filename*=utf-8''…，VT 的大檔上傳網址 (>=32MB 用 files/upload_url 取得) 會回 400「Malformed multipart body」。
+# 這裡自己組：boundary 不加引號、只送 filename；Windows PowerShell 5.1 與 pwsh 都能用。
+Add-Type -AssemblyName System.Net.Http
+function Send-VtFile([string]$uri, [string]$path) {
+    $boundary = [Guid]::NewGuid().ToString('N')
+    $stream = [IO.File]::OpenRead($path)
+    $client = New-Object System.Net.Http.HttpClient
+    try {
+        $client.Timeout = [TimeSpan]::FromMinutes(15)
+        $content = New-Object System.Net.Http.MultipartFormDataContent($boundary)
+        $content.Headers.Remove('Content-Type') | Out-Null
+        [void]$content.Headers.TryAddWithoutValidation('Content-Type', "multipart/form-data; boundary=$boundary")
+        $file = New-Object System.Net.Http.StreamContent($stream)
+        [void]$file.Headers.TryAddWithoutValidation('Content-Disposition', ('form-data; name="file"; filename="{0}"' -f (Split-Path $path -Leaf)))
+        [void]$file.Headers.TryAddWithoutValidation('Content-Type', 'application/octet-stream')
+        $content.Add($file)
+        $request = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
+        [void]$request.Headers.TryAddWithoutValidation('x-apikey', $hdr['x-apikey'])
+        $request.Content = $content
+        $response = $client.SendAsync($request).GetAwaiter().GetResult()
+        $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        if (-not $response.IsSuccessStatusCode) { throw ("VT 上傳失敗 HTTP {0}: {1}" -f [int]$response.StatusCode, $body) }
+        return ($body | ConvertFrom-Json).data.id
+    }
+    finally {
+        $client.Dispose()
+        $stream.Dispose()
+    }
+}
+
 function Wait-VtAnalysis($id, [datetime]$deadline) {
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Seconds $PollSec
@@ -119,13 +150,20 @@ foreach ($f in $Files) {
             $note = '尚未掃描'
         }
         else {
-            $size = (Get-Item -LiteralPath $f).Length
-            $uploadUri = "$base/files"
-            if ($size -ge 32MB) { $uploadUri = (Invoke-RestMethod -Uri "$base/files/upload_url" -Headers $hdr -Method Get).data }
-            $resp = Invoke-RestMethod -Uri $uploadUri -Headers $hdr -Method Post -Form @{ file = Get-Item -LiteralPath $f }
-            $done = Wait-VtAnalysis $resp.data.id ((Get-Date).AddSeconds($TimeoutSec))
-            if (-not $done) { $note = '掃描中' }
-            $rep = Get-VtFileReport $sha
+            # 單一檔案上傳失敗只標註在表格，不中斷其他檔案與 Summary
+            try {
+                $size = (Get-Item -LiteralPath $f).Length
+                $uploadUri = "$base/files"
+                if ($size -ge 32MB) { $uploadUri = (Invoke-RestMethod -Uri "$base/files/upload_url" -Headers $hdr -Method Get).data }
+                $analysisId = Send-VtFile $uploadUri $f
+                $done = Wait-VtAnalysis $analysisId ((Get-Date).AddSeconds($TimeoutSec))
+                if (-not $done) { $note = '掃描中' }
+                $rep = Get-VtFileReport $sha
+            }
+            catch {
+                Write-Warning "VT: $name 上傳或查詢失敗：$($_.Exception.Message)"
+                $note = '上傳失敗'
+            }
         }
     }
 
