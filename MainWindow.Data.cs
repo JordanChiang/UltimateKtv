@@ -337,6 +337,7 @@ namespace UltimateKtv
             }
             else
             {
+                UpdateSongListActionsColumn();
                 ShowPageItems(SongListGrid, _songListPageItems, songsForPage);
             }
 
@@ -352,6 +353,7 @@ namespace UltimateKtv
         {
             _currentSongsTitle = title;
             _isLanguageMode = false;
+            _favoriteListUser = null;
             _allSongs = songs;
             _totalSongPages = (_allSongs.Count == 0) ? 1 : (_allSongs.Count + CurrentSongPageSize - 1) / CurrentSongPageSize;
             _currentSongPage = 1;
@@ -419,6 +421,7 @@ namespace UltimateKtv
         private void LoadFavoriteSongsForUser(string userName)
         {
             _currentSongsTitle = Loc.T("Title.UserFavorites", userName);
+            _favoriteListUser = null;
             if (SongDatas.FavoriteUserData == null || SongDatas.FavoriteSongData == null || SongDatas.SongData == null)
             {
                 _allSongs = new List<SongDisplayItem>();
@@ -444,6 +447,8 @@ namespace UltimateKtv
                 SongListGrid.ItemsSource = _allSongs;
                 return;
             }
+
+            _favoriteListUser = (userId, userName);
 
             // 歌庫的歌依設定排序，YouTube 最愛接在後面 (依加入順序)
             var (songs, youtube) = SongQuery.FavoritesOf(userId, SongDatas.SongData, SongDatas.FavoriteSongData, SongDatas.YoutubeFavoriteData);

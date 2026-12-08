@@ -276,6 +276,11 @@
   "Fav.AlreadyIn": "Already in {0}'s favorites",
   "Fav.Added": "Added to {0}'s favorites",
   "Fav.AddFailed": "Couldn't add to favorites",
+  "Fav.RemoveTitle": "Remove from Favorites",
+  "Fav.RemoveConfirm": "Remove this song from {0}'s favorites?",
+  "Fav.Remove": "Remove",
+  "Fav.Removed": "Removed from {0}'s favorites",
+  "Fav.RemoveFailed": "Couldn't remove from favorites",
 
   "Singer.Unknown": "Unknown Singer",
 

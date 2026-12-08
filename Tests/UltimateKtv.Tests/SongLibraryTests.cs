@@ -232,6 +232,35 @@ namespace UltimateKtv.Tests
         }
 
         [Fact]
+        public void Remove_favorite_only_removes_that_users_song()
+        {
+            SongLibrary.AddFavorite("U1", "S1");
+            SongLibrary.AddFavorite("U1", "S2");
+            SongLibrary.AddFavorite("U2", "S1");
+
+            Assert.True(SongLibrary.RemoveFavorite("U1", "S1"));
+            Assert.False(SongLibrary.RemoveFavorite("U1", "S1"));
+
+            Assert.False(SongLibrary.IsFavorite("U1", "S1"));
+            Assert.True(SongLibrary.IsFavorite("U1", "S2"));
+            Assert.True(SongLibrary.IsFavorite("U2", "S1"));
+        }
+
+        [Fact]
+        public void Remove_youtube_favorite_only_removes_that_users_video()
+        {
+            SongLibrary.EnsureYoutubeFavoriteTable();
+            SongLibrary.AddYoutubeFavorite("U1", "dQw4w9WgXcQ", "歌名", 212);
+            SongLibrary.AddYoutubeFavorite("U2", "dQw4w9WgXcQ", "歌名", 212);
+
+            Assert.True(SongLibrary.RemoveYoutubeFavorite("U1", "dQw4w9WgXcQ"));
+            Assert.False(SongLibrary.RemoveYoutubeFavorite("U1", "dQw4w9WgXcQ"));
+
+            Assert.False(SongLibrary.IsYoutubeFavorite("U1", "dQw4w9WgXcQ"));
+            Assert.True(SongLibrary.IsYoutubeFavorite("U2", "dQw4w9WgXcQ"));
+        }
+
+        [Fact]
         public void Youtube_favorite_table_is_created_once()
         {
             SongLibrary.EnsureYoutubeFavoriteTable();

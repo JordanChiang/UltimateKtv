@@ -64,7 +64,7 @@ dotnet test Tests/UltimateKtv.Tests/UltimateKtv.Tests.csproj -p:Platform=x64 --f
 | `Localization/` | `Loc` (語言檔本身在 `Languages/`) |
 | `Remote/` | 手機遠端點歌 (`HttpServer`、`HttpServerHelper`、`RemoteControl`) |
 | `Youtube/`、`Marquee/`、`Lyrics/`、`Singers/`、`Update/` | 各自功能 |
-| `Infrastructure/` | Log、資源監控、電源管理、共用 converter |
+| `Infrastructure/` | Log、資源監控、電源管理、共用 converter、長按偵測 (`LongPressTimer`) |
 
 執行期資產 (`Codec*`、`Images`、`Languages`、`Tools`、`wwwroot`、`SampleSettings`、mdb) 留在根目錄：執行目錄路徑、PostBuild 與 pack URI 綁著它們。
 

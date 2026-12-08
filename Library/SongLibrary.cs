@@ -300,6 +300,10 @@ public static class SongLibrary
 		return Db.ExecuteNonQuery("INSERT INTO ktv_Favorite (User_Id, Song_Id) VALUES (?, ?)", userId, songId) > 0;
 	}
 
+	/// <returns>是否有刪除 (不在最愛中回傳 false)。</returns>
+	public static bool RemoveFavorite(string userId, string songId) =>
+		Db.ExecuteNonQuery("DELETE FROM ktv_Favorite WHERE User_Id = ? AND Song_Id = ?", userId, songId) > 0;
+
 	// ---------------- YouTube 我的最愛 ----------------
 	// 不放進 ktv_Favorite：那張表由加歌程式 SongMgr 管 (Song_Id 對應 ktv_Song)，而且還沒下載的影片沒有地方查歌名，
 	// 所以另開一張表，以影片 ID 記錄並自帶歌名與長度。
@@ -347,6 +351,10 @@ public static class SongLibrary
 		return Db.ExecuteNonQuery($"INSERT INTO {YoutubeFavoriteTable} (User_Id, VideoId, Name, Length, CreatDate) VALUES (?, ?, ?, ?, ?)",
 			userId, videoId, name, Math.Max(0, lengthSeconds), DateTime.Now.ToString(DateFormat, CultureInfo.InvariantCulture)) > 0;
 	}
+
+	/// <returns>是否有刪除 (不在最愛中回傳 false)。</returns>
+	public static bool RemoveYoutubeFavorite(string userId, string videoId) =>
+		Db.ExecuteNonQuery($"DELETE FROM {YoutubeFavoriteTable} WHERE User_Id = ? AND VideoId = ?", userId, videoId) > 0;
 
 	// ---------------- 點唱紀錄 ----------------
 

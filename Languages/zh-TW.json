@@ -288,6 +288,11 @@
   "Fav.AlreadyIn": "歌曲已在 {0} 的最愛中",
   "Fav.Added": "已加入 {0} 的最愛",
   "Fav.AddFailed": "加入最愛失敗",
+  "Fav.RemoveTitle": "從最愛刪除",
+  "Fav.RemoveConfirm": "確定要從 {0} 的最愛刪除這首歌嗎？",
+  "Fav.Remove": "刪除",
+  "Fav.Removed": "已從 {0} 的最愛刪除",
+  "Fav.RemoveFailed": "從最愛刪除失敗",
 
   "Singer.Unknown": "未知歌手",
 

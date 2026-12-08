@@ -79,9 +79,14 @@ namespace UltimateKtv
         private bool _isUpdatingProgressSlider = false;
         // Lock to prevent race conditions when transitioning between songs (e.g., Skip vs. MediaEnded)
 
-        // Long press detection for adding to favorites
-        private System.Windows.Threading.DispatcherTimer? _longPressTimer;
-        private SongDisplayItem? _longPressSongItem;
+        /// <summary>
+        /// 歌曲列表按下的那一列：放開 = 點歌，長按 2 秒 = 加入最愛；我的最愛清單的長按改成詢問從最愛刪除
+        /// (FavoriteRemove 在按下時記下是誰的最愛，其他清單為 null)。Song 是 Clone：列表使用固定列，換頁時列的內容會被改掉。
+        /// </summary>
+        private sealed record SongRowPress(SongDisplayItem Song, FavoriteRemoveRequest? FavoriteRemove);
+        private LongPressTimer<SongRowPress>? _songRowLongPress;
+        private LongPressTimer<SongRowPress> SongRowLongPress =>
+            _songRowLongPress ??= new LongPressTimer<SongRowPress>(TimeSpan.FromSeconds(2), OnSongRowLongPress);
 
         private bool _showPreviewInMainWindow = true;
 
@@ -1194,6 +1199,7 @@ namespace UltimateKtv
         {
             _currentSongsTitle = singerName;
             _isLanguageMode = false;
+            _favoriteListUser = null;
 
             if (SongDatas.SongData == null)
             {
@@ -1259,27 +1265,8 @@ namespace UltimateKtv
                 }
             }
 
-            // Start long press timer for adding to favorites
-            // Clone: 列表使用固定列，換頁時列的內容會被改掉
-            _longPressSongItem = selectedSong.Clone();
-            if (_longPressTimer == null)
-            {
-                _longPressTimer = new DispatcherTimer
-                {
-                    Interval = TimeSpan.FromSeconds(2)
-                };
-                _longPressTimer.Tick += (s, args) =>
-                {
-                    _longPressTimer?.Stop();
-                    if (_longPressSongItem != null)
-                    {
-                        ShowAddToFavoriteDialog(_longPressSongItem);
-                        _longPressSongItem = null;
-                        ClearSongGridsSelection();
-                    }
-                };
-            }
-            _longPressTimer.Start();
+            SongRowLongPress.Start(new SongRowPress(selectedSong.Clone(),
+                sender == SongListGrid ? CaptureFavoriteRemove(selectedSong) : null));
 
             // Get the column header to identify which column was clicked
             // QuickSongListGrid sets the header via Style so Header might be null, use DisplayIndex 1 as fallback
@@ -1297,8 +1284,7 @@ namespace UltimateKtv
                 Debug.WriteLine($"Singer column clicked for singer: {selectedSong.SingerName}");
 
                 // Cancel long press timer and clear item
-                _longPressTimer?.Stop();
-                _longPressSongItem = null;
+                SongRowLongPress.Cancel();
 
                 // Reset mode flags
                 _isLanguageMode = false;
@@ -1334,25 +1320,27 @@ namespace UltimateKtv
             e.Handled = true;
         }
 
+        private void OnSongRowLongPress(SongRowPress press)
+        {
+            if (press.FavoriteRemove is { } removeRequest)
+                ConfirmRemoveFavorite(removeRequest);
+            else
+                ShowAddToFavoriteDialog(press.Song);
+            ClearSongGridsSelection();
+        }
+
         private void SongGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
-            // Stop long press timer
-            if (_longPressTimer != null && _longPressTimer.IsEnabled)
+            // 長按還沒到時間就放開 = 一般點擊：點歌 (已長按過或已取消時 Release 傳回 null)
+            if (_songRowLongPress?.Release() is { } press)
             {
-                _longPressTimer.Stop();
-                
-                // If timer was still running, it's a normal click - add to waiting list
-                if (_longPressSongItem != null)
+                if (press.Song.IsYoutube)
                 {
-                    if (_longPressSongItem.IsYoutube)
-                    {
-                        DownloadYoutubeVideo(_longPressSongItem, tappedOnScreen: true);
-                    }
-                    else
-                    {
-                        _ = OrderSongAsync(_longPressSongItem);
-                    }
-                    _longPressSongItem = null;
+                    DownloadYoutubeVideo(press.Song, tappedOnScreen: true);
+                }
+                else
+                {
+                    _ = OrderSongAsync(press.Song);
                 }
             }
 

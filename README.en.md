@@ -11,7 +11,7 @@ It works with song libraries in the CrazyKTV format (Access `CrazySong.mdb` or S
 ## Features
 
 - **Dual-screen playback**: song selection on the console, video on the TV (second screen); the console can show a live preview. Single-screen mode is also supported.
-- **Many ways to find songs**: by singer (with singer photos), favorites, song number, language (multi-select), new songs, rankings, and search (Zhuyin / stroke count / alphanumeric / number / keyboard).
+- **Many ways to find songs**: by singer (with singer photos), favorites, song number, language (multi-select), new songs, rankings, and search (Zhuyin / stroke count / alphanumeric / number / keyboard). Songs can be removed from a favorites list directly.
 - **Waiting list**: insert to top, move down, delete; skip, pause, replay, repeat one. Songs already in the waiting list are marked in every song list (including the phone web page).
 - **Vocal / instrumental**: switch with one tap, cycle through multiple audio tracks, remember the current channel as the instrumental track, or lock a channel for all songs.
 - **Volume and key**: remembers each song's last volume, volume lock, key up/down, male/female key, fixed key.

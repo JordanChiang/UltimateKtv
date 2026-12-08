@@ -276,6 +276,11 @@
   "Fav.AlreadyIn": "歌曲已在 {0} 的收藏中",
   "Fav.Added": "已加入 {0} 的收藏",
   "Fav.AddFailed": "加入收藏失败",
+  "Fav.RemoveTitle": "从收藏删除",
+  "Fav.RemoveConfirm": "确定要从 {0} 的收藏删除这首歌吗？",
+  "Fav.Remove": "删除",
+  "Fav.Removed": "已从 {0} 的收藏删除",
+  "Fav.RemoveFailed": "从收藏删除失败",
 
   "Singer.Unknown": "未知歌手",
 

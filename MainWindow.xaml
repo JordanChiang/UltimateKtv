@@ -994,7 +994,7 @@
             <Setter Property="Foreground" Value="{DynamicResource SingerButtonBackground}" />
         </Style>
 
-        <!-- 操作欄：整列點擊 = 點歌；按鈕只負責插播與加入最愛 (YouTube 列表、我的最愛清單裡的 YouTube 歌也一樣，插播在下載完才排到第一首) -->
+        <!-- 操作欄：整列點擊 = 點歌；按鈕只負責插播與加入最愛 (YouTube 列表也一樣，插播在下載完才排到第一首)。我的最愛清單改用 FavoriteSongActionsCellTemplate -->
         <DataTemplate x:Key="SongListActionsCellTemplate">
             <StackPanel Orientation="Horizontal">
                 <Button Content="{DynamicResource Str.Song.Insert}" Width="110" Margin="0,0,12,0"
@@ -1002,6 +1002,23 @@
                 <Button Width="76" ToolTip="{DynamicResource Str.Song.AddFavorite}"
                         Style="{StaticResource SongRowActionButtonStyle}" Click="SongFavoriteButton_Click">
                     <materialDesign:PackIcon Kind="HeartOutline" Width="32" Height="32"/>
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- 我的最愛清單的操作欄：♥ 換成刪除，單點、長按或按右鍵都先詢問是否刪除 -->
+        <DataTemplate x:Key="FavoriteSongActionsCellTemplate">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="{DynamicResource Str.Song.Insert}" Width="110" Margin="0,0,12,0"
+                        Style="{StaticResource SongRowActionButtonStyle}" Click="SongInsertButton_Click"/>
+                <Button Width="76" ToolTip="{DynamicResource Str.Fav.RemoveTitle}"
+                        Style="{StaticResource SongRowActionButtonStyle}"
+                        PreviewMouseLeftButtonDown="FavoriteRemoveButton_PreviewMouseLeftButtonDown"
+                        PreviewMouseLeftButtonUp="FavoriteRemoveButton_PreviewMouseLeftButtonUp"
+                        MouseLeave="FavoriteRemoveButton_MouseLeave"
+                        PreviewMouseRightButtonDown="FavoriteRemoveButton_PreviewMouseRightButtonDown"
+                        PreviewMouseRightButtonUp="FavoriteRemoveButton_PreviewMouseRightButtonUp">
+                    <materialDesign:PackIcon Kind="DeleteOutline" Width="32" Height="32"/>
                 </Button>
             </StackPanel>
         </DataTemplate>
@@ -2134,6 +2151,8 @@
                                           Visibility="Collapsed"
                                           PreviewMouseLeftButtonDown="SongGrid_PreviewMouseLeftButtonDown"
                                           PreviewMouseLeftButtonUp="SongGrid_PreviewMouseLeftButtonUp"
+                                          PreviewMouseRightButtonDown="SongListGrid_PreviewMouseRightButtonDown"
+                                          PreviewMouseRightButtonUp="SongListGrid_PreviewMouseRightButtonUp"
                                           SelectionChanged="WaitingListGrid_SelectionChanged"
                                           ColumnHeaderStyle="{StaticResource GlobalDataGridColumnHeaderStyle}">
                                         <DataGrid.Columns>
@@ -2141,7 +2160,7 @@
                                             <DataGridTemplateColumn local:Loc.HeaderKey="Col.Singer" Width="*" CellTemplate="{StaticResource SongListSingerCellTemplate}"/>
                                             <DataGridTextColumn local:Loc.HeaderKey="Col.Language" Binding="{Binding Language, Converter={StaticResource SongLanguageDisplayConverter}}" Width="{StaticResource SongLanguageColumnWidth}"
                                                                 ElementStyle="{StaticResource SongListDimCellTextStyle}"/>
-                                            <DataGridTemplateColumn Header="" Width="{StaticResource SongActionsColumnWidth}" CellTemplate="{StaticResource SongListActionsCellTemplate}"/>
+                                            <DataGridTemplateColumn x:Name="SongListActionsColumn" Header="" Width="{StaticResource SongActionsColumnWidth}" CellTemplate="{StaticResource SongListActionsCellTemplate}"/>
                                         </DataGrid.Columns>
                                 </DataGrid>
                                 

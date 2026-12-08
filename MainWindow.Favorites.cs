@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using UltimateKtv.Enums;
 
@@ -55,6 +55,58 @@ namespace UltimateKtv
         }
 
         /// <summary>
+        /// 最愛視窗歌名下面的一行：歌手；YouTube 歌的歌手欄放的是長度/頻道，改顯示來源與長度。
+        /// </summary>
+        private TextBlock CreateFavoriteSourceLabel(SongDisplayItem songItem) => new TextBlock
+        {
+            Text = songItem.IsYoutube
+                ? Loc.T("Fav.YoutubeSource", string.IsNullOrEmpty(songItem.Duration) ? Loc.T("Youtube.UnknownLength") : songItem.Duration)
+                : Loc.T("Fav.SingerLabel", songItem.SingerName),
+            FontSize = (double)FindResource("FontSizeS"),
+            Margin = new Thickness(0, 0, 0, 15),
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        /// <summary>
+        /// 加入最愛與從最愛刪除共用的視窗開頭：標題、「歌曲: 歌名」、歌手/來源。
+        /// 固定寬度：只設 MinWidth 時對話框量內容不限寬，長歌名 (YouTube 標題) 不會換行而把視窗撐寬。
+        /// </summary>
+        private StackPanel CreateFavoriteDialogContent(string title, SongDisplayItem songItem)
+        {
+            var content = new StackPanel { Margin = new Thickness(20), Width = 400 };
+            content.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontSize = (double)FindResource("FontSizeM"),
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 0, 0, 15)
+            });
+            content.Children.Add(CreateFavoriteSongLabel(songItem.SongName));
+            content.Children.Add(CreateFavoriteSourceLabel(songItem));
+            return content;
+        }
+
+        /// <summary>最愛視窗的按鈕 (110×50，維持觸控大小)。</summary>
+        private static Button CreateFavoriteDialogButton(string text)
+        {
+            var button = new Button { Content = text, Width = 110, Height = 50 };
+            ThemeSettingsHandler.ApplyOutlinedButtonStyle(button, 18);
+            return button;
+        }
+
+        /// <summary>最愛視窗右下角的按鈕列，依序排列、按鈕間隔 10。</summary>
+        private static StackPanel CreateFavoriteDialogButtons(params Button[] buttons)
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (i < buttons.Length - 1) buttons[i].Margin = new Thickness(0, 0, 10, 0);
+                panel.Children.Add(buttons[i]);
+            }
+            return panel;
+        }
+
+        /// <summary>
         /// Shows a dialog to select which user to add the song to their favorites
         /// </summary>
         private async void ShowAddToFavoriteDialog(SongDisplayItem songItem)
@@ -71,31 +123,7 @@ namespace UltimateKtv
                     return;
                 }
 
-                // Create dialog content
-                // 固定寬度：只設 MinWidth 時對話框量內容不限寬，長歌名 (YouTube 標題) 不會換行而把視窗撐寬
-                var dialogContent = new StackPanel { Margin = new Thickness(20), Width = 400 };
-
-                dialogContent.Children.Add(new TextBlock
-                {
-                    Text = Loc.T("Song.AddFavorite"),
-                    FontSize = (double)FindResource("FontSizeM"),
-                    FontWeight = FontWeights.Bold,
-                    Margin = new Thickness(0, 0, 0, 15)
-                });
-
-                dialogContent.Children.Add(CreateFavoriteSongLabel(songItem.SongName));
-
-                // YouTube 歌的歌手欄放的是長度/頻道，改顯示來源與長度
-                string secondLine = songItem.IsYoutube
-                    ? Loc.T("Fav.YoutubeSource", string.IsNullOrEmpty(songItem.Duration) ? Loc.T("Youtube.UnknownLength") : songItem.Duration)
-                    : Loc.T("Fav.SingerLabel", songItem.SingerName);
-                dialogContent.Children.Add(new TextBlock
-                {
-                    Text = secondLine,
-                    FontSize = (double)FindResource("FontSizeS"),
-                    Margin = new Thickness(0, 0, 0, 15),
-                    TextWrapping = TextWrapping.Wrap
-                });
+                var dialogContent = CreateFavoriteDialogContent(Loc.T("Song.AddFavorite"), songItem);
 
                 dialogContent.Children.Add(new TextBlock
                 {
@@ -136,29 +164,8 @@ namespace UltimateKtv
 
                 dialogContent.Children.Add(userListBox);
 
-                // Button panel
-                var buttonPanel = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Right
-                };
-
-                var cancelButton = new Button
-                {
-                    Content = Loc.T("Common.Cancel"),
-                    Width = 100,
-                    Height = 40                    
-                };
-                ThemeSettingsHandler.ApplyOutlinedButtonStyle(cancelButton, 18);
-
-                var confirmButton = new Button
-                {
-                    Content = Loc.T("Common.OK"),
-                    Width = 100,
-                    Height = 40,
-                    Margin = new Thickness(0, 0, 10, 0)
-                };
-                ThemeSettingsHandler.ApplyOutlinedButtonStyle(confirmButton, 18);
+                var cancelButton = CreateFavoriteDialogButton(Loc.T("Common.Cancel"));
+                var confirmButton = CreateFavoriteDialogButton(Loc.T("Common.OK"));
 
                 cancelButton.Click += (s, args) => DialogHost.CloseDialogCommand.Execute(null, null);
                 
@@ -177,9 +184,7 @@ namespace UltimateKtv
                         DebugLog("No user selected in add to favorites dialog");
                     }
                 };
-                buttonPanel.Children.Add(confirmButton);
-                buttonPanel.Children.Add(cancelButton);                
-                dialogContent.Children.Add(buttonPanel);
+                dialogContent.Children.Add(CreateFavoriteDialogButtons(confirmButton, cancelButton));
 
                 await ShowDialogSafeAsync(new ContentControl { Content = dialogContent }, "RootDialog");
             }
@@ -343,6 +348,181 @@ namespace UltimateKtv
             {
                 AppLogger.LogError($"Failed to add YouTube song to favorites: {ex.Message}", ex);
                 MarqueeAPI.ShowText(Loc.T("Fav.AddFailed"), MarqueeDisplayDevice.ConsoleScreen);
+            }
+        }
+
+        // ---------------- 從我的最愛刪除 ----------------
+
+        /// <summary>歌曲列表 (SongListGrid) 目前顯示的是誰的最愛；null 表示不是最愛清單 (歌星的歌等)。</summary>
+        private (string UserId, string UserName)? _favoriteListUser;
+
+        /// <summary>按住刪除鍵多久就詢問刪除 (不必等放開)；單點則在放開時詢問。</summary>
+        private static readonly TimeSpan FavoriteRemoveLongPressDuration = TimeSpan.FromMilliseconds(600);
+        private LongPressTimer<FavoriteRemoveRequest>? _favoriteRemoveLongPress;
+        private LongPressTimer<FavoriteRemoveRequest> FavoriteRemoveLongPress =>
+            _favoriteRemoveLongPress ??= new LongPressTimer<FavoriteRemoveRequest>(FavoriteRemoveLongPressDuration, ConfirmRemoveFavorite);
+
+        /// <summary>
+        /// 要從誰的最愛刪除哪一首。按下時就記下，長按計時到時清單即使已換成別人的最愛也不會刪錯。
+        /// </summary>
+        private sealed record FavoriteRemoveRequest(SongDisplayItem Song, string UserId, string UserName);
+
+        /// <summary>
+        /// 目前顯示的是最愛清單時，為這一列建立刪除請求；不是最愛清單或空白列傳回 null。
+        /// Clone: 列表使用固定列，換頁時列的內容會被改掉。
+        /// </summary>
+        private FavoriteRemoveRequest? CaptureFavoriteRemove(object? rowItem) =>
+            _favoriteListUser is { } user && rowItem is SongDisplayItem song && !string.IsNullOrEmpty(song.SongId)
+                ? new FavoriteRemoveRequest(song.Clone(), user.UserId, user.UserName)
+                : null;
+
+        /// <summary>
+        /// 歌曲列表的操作欄：最愛清單用「插播 + 刪除」，其他用「插播 + ♥」。在每次換頁時呼叫，模板相同就不重設 (重設會重建儲存格)。
+        /// </summary>
+        private void UpdateSongListActionsColumn()
+        {
+            string key = _favoriteListUser != null ? "FavoriteSongActionsCellTemplate" : "SongListActionsCellTemplate";
+            if (TryFindResource(key) is DataTemplate template && !ReferenceEquals(SongListActionsColumn.CellTemplate, template))
+                SongListActionsColumn.CellTemplate = template;
+        }
+
+        private void FavoriteRemoveButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (CaptureFavoriteRemove((sender as FrameworkElement)?.DataContext) is { } request)
+                FavoriteRemoveLongPress.Start(request);
+        }
+
+        private void FavoriteRemoveButton_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            // 長按還沒到時間就放開 = 單點，一樣詢問；已由長按詢問過 (Release 傳回 null) 就不再問
+            if (_favoriteRemoveLongPress?.Release() is { } request)
+                ConfirmRemoveFavorite(request);
+        }
+
+        private void FavoriteRemoveButton_MouseLeave(object sender, MouseEventArgs e) => _favoriteRemoveLongPress?.Cancel();
+
+        private void FavoriteRemoveButton_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            // 不讓右鍵選取這一列
+            e.Handled = true;
+        }
+
+        private void FavoriteRemoveButton_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            _favoriteRemoveLongPress?.Cancel();
+            if (CaptureFavoriteRemove((sender as FrameworkElement)?.DataContext) is { } request)
+                ConfirmRemoveFavorite(request);
+        }
+
+        /// <summary>最愛清單的整列右鍵：不選取這一列，放開時詢問刪除 (列內按鈕自己處理)。</summary>
+        private void SongListGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (FavoriteRemoveForRightClick(e) != null) e.Handled = true;
+        }
+
+        private void SongListGrid_PreviewMouseRightButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (FavoriteRemoveForRightClick(e) is not { } request) return;
+            e.Handled = true;
+            ConfirmRemoveFavorite(request);
+        }
+
+        /// <summary>
+        /// 右鍵點在最愛清單的哪一首 (不含列內按鈕、空白列)。觸控長按放開時 WPF 會補發右鍵，
+        /// 那時整列的 2 秒長按已經詢問過 (或還沒到時間就放開 = 點歌)，所以觸控來的右鍵不處理。
+        /// </summary>
+        private FavoriteRemoveRequest? FavoriteRemoveForRightClick(MouseButtonEventArgs e)
+        {
+            if (_favoriteListUser == null || e.StylusDevice != null) return null;
+            if (e.OriginalSource is not DependencyObject source) return null;
+            if (source is ButtonBase || FindVisualParent<ButtonBase>(source) != null) return null;
+            return FindVisualParent<DataGridRow>(source) is { } row ? CaptureFavoriteRemove(row.Item) : null;
+        }
+
+        /// <summary>
+        /// 詢問是否把歌從按下時那位使用者的最愛刪除，確定後刪除並重新整理清單 (停在原本那一頁)。
+        /// </summary>
+        private async void ConfirmRemoveFavorite(FavoriteRemoveRequest request)
+        {
+            // 觸控長按刪除鍵：計時到已開了視窗，放開時補發的右鍵又會叫一次，不重複詢問
+            if (DialogHost.IsDialogOpen("RootDialog")) return;
+            var songItem = request.Song;
+            try
+            {
+                AppLogger.Log($"User action: Remove favorite requested for song '{songItem.SongName}' (user {request.UserName})");
+
+                var dialogContent = CreateFavoriteDialogContent(Loc.T("Fav.RemoveTitle"), songItem);
+                dialogContent.Children.Add(new TextBlock
+                {
+                    Text = Loc.T("Fav.RemoveConfirm", request.UserName),
+                    FontSize = (double)FindResource("FontSizeS"),
+                    FontWeight = FontWeights.SemiBold,
+                    Margin = new Thickness(0, 0, 0, 20),
+                    TextWrapping = TextWrapping.Wrap
+                });
+
+                var removeButton = CreateFavoriteDialogButton(Loc.T("Fav.Remove"));
+                removeButton.Command = DialogHost.CloseDialogCommand;
+                removeButton.CommandParameter = true;
+                var cancelButton = CreateFavoriteDialogButton(Loc.T("Common.Cancel"));
+                cancelButton.Command = DialogHost.CloseDialogCommand;
+                cancelButton.CommandParameter = false;
+                dialogContent.Children.Add(CreateFavoriteDialogButtons(removeButton, cancelButton));
+
+                var result = await ShowDialogSafeAsync(new ContentControl { Content = dialogContent }, "RootDialog");
+                if (result is not true) return;
+
+                RemoveSongFromUserFavorites(songItem, request.UserId, request.UserName);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("Failed to remove favorite", ex);
+                MarqueeAPI.ShowText(Loc.T("Fav.RemoveFailed"), MarqueeDisplayDevice.ConsoleScreen);
+            }
+            finally
+            {
+                ClearSongGridsSelection();
+            }
+        }
+
+        /// <summary>
+        /// 從使用者的最愛刪除一首歌：歌庫的歌刪 ktv_Favorite，YouTube 歌以影片 ID 刪 YoutubeFavorite。
+        /// </summary>
+        private void RemoveSongFromUserFavorites(SongDisplayItem songItem, string userId, string userName)
+        {
+            bool removed;
+            if (songItem.IsYoutube)
+            {
+                string videoId = YoutubeVideoId.Resolve(songItem.YoutubeId, songItem.SongId, songItem.FilePath);
+                removed = YoutubeVideoId.IsValid(videoId) && SongLibrary.RemoveYoutubeFavorite(userId, videoId);
+            }
+            else
+            {
+                removed = SongLibrary.RemoveFavorite(userId, songItem.SongId);
+            }
+
+            if (!removed)
+            {
+                AppLogger.Log($"Remove favorite: song '{songItem.SongName}' (SongId={songItem.SongId}) not removed for user {userName}");
+                MarqueeAPI.ShowText(Loc.T("Fav.RemoveFailed"), MarqueeDisplayDevice.ConsoleScreen);
+                return;
+            }
+
+            AppLogger.Log($"Removed song {songItem.SongId} from {userName}'s favorites");
+            SongDatas.ReloadFavoriteData();
+            MarqueeAPI.ShowText(Loc.T("Fav.Removed", userName), MarqueeDisplayDevice.ConsoleScreen);
+
+            // 對話框開著時不能換頁或換清單，這裡通常還是同一位使用者的清單；保險起見仍比對
+            if (_favoriteListUser?.UserId == userId)
+            {
+                int page = _currentSongPage;
+                LoadFavoriteSongsForUser(userName);
+                if (page > 1)
+                {
+                    _currentSongPage = Math.Min(page, _totalSongPages);
+                    LoadSongPage(_currentSongPage);
+                }
             }
         }
 
