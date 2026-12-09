@@ -33,6 +33,22 @@ namespace UltimateKtv
     /// <summary>主畫面歌星頁的歌手類別按鈕；數值為 Singer_Type。</summary>
     public enum SingerCategory { Male = 0, Female = 1, Group = 2, ForeignMale = 4, ForeignFemale = 5, ForeignGroup = 6, Other = 99 }
 
+    /// <summary>我的最愛的一位「使用者」(ktv_User 的一列)；今日點唱、點唱紀錄也是使用者。</summary>
+    public sealed record FavoriteUser(string Id, string Name);
+
+    /// <summary>我的最愛使用者的種類；數值即清單中的排列順序。</summary>
+    public enum FavoriteUserKind
+    {
+        /// <summary>使用者自訂的清單。</summary>
+        Custom = 1,
+        /// <summary>錢櫃清單 (User_Id 以 ^CB / ^CG 開頭)。</summary>
+        Cashbox = 2,
+        /// <summary>今日點唱 (****) 與上次點唱 (####)。</summary>
+        TodayList = 3,
+        /// <summary>點唱紀錄 (User_Id 為開機時間 MM/dd HH:mm)。</summary>
+        PlayHistory = 4,
+    }
+
     /// <summary>
     /// 歌庫的歌曲查詢：新歌、排行、語系篩選、快速搜尋、搜尋框、歌星的歌，以及歌曲排序。
     /// 主畫面、隨機播放與手機點歌共用同一份規則。歌庫尚未載入 (null) 時回傳空清單。
@@ -190,6 +206,46 @@ namespace UltimateKtv
             var youtube = (youtubeFavorites ?? Enumerable.Empty<YoutubeFavorite>()).Where(f => f.UserId == userId).ToList();
             return (favoriteSongs, youtube);
         }
+
+        /// <summary>依 User_Id 判斷我的最愛使用者的種類。</summary>
+        public static FavoriteUserKind KindOf(string? userId)
+        {
+            if (string.IsNullOrEmpty(userId)) return FavoriteUserKind.Custom;
+            if (userId == SongLibrary.TodayListUserId || userId == LastListUserId) return FavoriteUserKind.TodayList;
+            if (SongLibrary.IsSessionUserId(userId)) return FavoriteUserKind.PlayHistory;
+            if (userId.StartsWith("^CB", StringComparison.Ordinal) || userId.StartsWith("^CG", StringComparison.Ordinal)) return FavoriteUserKind.Cashbox;
+            return FavoriteUserKind.Custom;
+        }
+
+        /// <summary>可以手動加歌進去的清單 (自訂與錢櫃)；今日點唱與點唱紀錄由程式記錄。</summary>
+        public static bool AcceptsAddedSongs(FavoriteUserKind kind) => kind is FavoriteUserKind.Custom or FavoriteUserKind.Cashbox;
+
+        /// <summary>
+        /// 我的最愛使用者清單 (主畫面「最愛」、手機、加入我的最愛對話框、隨機播放共用)：
+        /// 略過沒有 Id 或名稱的，同名只留第一位；依種類 (<see cref="FavoriteUserKind"/>) 排列，
+        /// 自訂清單依名稱，錢櫃清單依 Id，今日點唱在上次點唱之前，點唱紀錄依時間新到舊。
+        /// </summary>
+        public static List<FavoriteUser> FavoriteUserList(IEnumerable<FavoriteUser>? users)
+        {
+            if (users == null) return new List<FavoriteUser>();
+            return users
+                .Where(u => !string.IsNullOrEmpty(u.Id) && !string.IsNullOrEmpty(u.Name))
+                .GroupBy(u => u.Name)
+                .Select(g => g.First())
+                .GroupBy(u => KindOf(u.Id))
+                .OrderBy(g => g.Key)
+                .SelectMany(g => g.Key switch
+                {
+                    FavoriteUserKind.Custom => g.OrderBy(u => u.Name),
+                    FavoriteUserKind.TodayList => g.OrderBy(u => u.Id == SongLibrary.TodayListUserId ? 0 : 1),
+                    FavoriteUserKind.PlayHistory => g.OrderByDescending(u => u.Id, StringComparer.Ordinal),
+                    _ => g.OrderBy(u => u.Id, StringComparer.Ordinal),
+                })
+                .ToList();
+        }
+
+        /// <summary>上次點唱的 User_Id。</summary>
+        private const string LastListUserId = "####";
 
         /// <summary>
         /// 搜尋框：歌名或歌星包含 text 就算 (不分大小寫、全形半形、平假名片假名，不限字數)；

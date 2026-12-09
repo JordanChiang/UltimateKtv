@@ -456,5 +456,62 @@ namespace UltimateKtv.Tests
             Assert.Empty(favoriteSongs);
             Assert.Empty(favoriteVideos);
         }
+
+        // ---- 我的最愛使用者清單 ----
+
+        private static FavoriteUser U(string id, string name = "") => new(id, name == "" ? id : name);
+
+        private static string[] UserIds(IEnumerable<FavoriteUser> users) => users.Select(u => u.Id).ToArray();
+
+        [Theory]
+        [InlineData("0001", FavoriteUserKind.Custom)]
+        [InlineData("^XX1", FavoriteUserKind.Custom)]
+        [InlineData("^CB01", FavoriteUserKind.Cashbox)]
+        [InlineData("^CG01", FavoriteUserKind.Cashbox)]
+        [InlineData("****", FavoriteUserKind.TodayList)]
+        [InlineData("####", FavoriteUserKind.TodayList)]
+        [InlineData("10/21 20:00", FavoriteUserKind.PlayHistory)]
+        [InlineData("ab/cd ef:gh", FavoriteUserKind.Custom)]
+        public void Favorite_user_kind_is_decided_by_user_id(string userId, FavoriteUserKind expected)
+        {
+            Assert.Equal(expected, SongQuery.KindOf(userId));
+        }
+
+        [Fact]
+        public void Favorite_users_list_custom_then_cashbox_then_today_then_play_history()
+        {
+            var users = new[]
+            {
+                U("10/20 20:00"), U("^CG01", "Golden"), U("****", "Today"), U("0002", "Bob"),
+                U("^CB02", "Box2"), U("10/21 20:00"), U("####", "Last"), U("^CB01", "Box1"), U("0001", "Amy"),
+            };
+            Assert.Equal(
+                new[] { "0001", "0002", "^CB01", "^CB02", "^CG01", "****", "####", "10/21 20:00", "10/20 20:00" },
+                UserIds(SongQuery.FavoriteUserList(users)));
+        }
+
+        [Fact]
+        public void Favorite_users_custom_lists_sort_by_name_and_cashbox_by_id()
+        {
+            var users = new[] { U("0001", "Zed"), U("^CB02", "Alpha"), U("0002", "Amy"), U("^CB01", "Zulu") };
+            Assert.Equal(new[] { "0002", "0001", "^CB01", "^CB02" }, UserIds(SongQuery.FavoriteUserList(users)));
+        }
+
+        [Fact]
+        public void Favorite_users_skip_blank_and_keep_the_first_of_the_same_name()
+        {
+            var users = new[] { U("0001", "Amy"), U("", "NoId"), new FavoriteUser("0003", ""), U("0002", "Amy") };
+            Assert.Equal(new[] { "0001" }, UserIds(SongQuery.FavoriteUserList(users)));
+            Assert.Empty(SongQuery.FavoriteUserList(null));
+        }
+
+        [Fact]
+        public void Only_custom_and_cashbox_lists_accept_added_songs()
+        {
+            Assert.True(SongQuery.AcceptsAddedSongs(FavoriteUserKind.Custom));
+            Assert.True(SongQuery.AcceptsAddedSongs(FavoriteUserKind.Cashbox));
+            Assert.False(SongQuery.AcceptsAddedSongs(FavoriteUserKind.TodayList));
+            Assert.False(SongQuery.AcceptsAddedSongs(FavoriteUserKind.PlayHistory));
+        }
     }
 }

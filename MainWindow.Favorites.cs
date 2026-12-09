@@ -137,7 +137,7 @@ namespace UltimateKtv
                 var userListBox = new ListBox
                 {
                     ItemsSource = users,
-                    DisplayMemberPath = "UserName",
+                    DisplayMemberPath = nameof(FavoriteUser.Name),
                     FontSize = (double)FindResource("FontSizeL"),
                     Height = 300,
                     Margin = new Thickness(0, 0, 0, 15),
@@ -171,13 +171,13 @@ namespace UltimateKtv
                 
                 confirmButton.Click += (s, args) =>
                 {
-                    if (userListBox.SelectedItem is UserInfo selectedUser)
+                    if (userListBox.SelectedItem is FavoriteUser selectedUser)
                     {
                         DialogHost.CloseDialogCommand.Execute(null, null);
                         if (songItem.IsYoutube)
-                            AddYoutubeToUserFavorites(songItem, selectedUser.UserId, selectedUser.UserName);
+                            AddYoutubeToUserFavorites(songItem, selectedUser.Id, selectedUser.Name);
                         else
-                            AddSongToUserFavorites(songItem.SongId, selectedUser.UserId, selectedUser.UserName);
+                            AddSongToUserFavorites(songItem.SongId, selectedUser.Id, selectedUser.Name);
                     }
                     else
                     {
@@ -200,61 +200,15 @@ namespace UltimateKtv
         }
 
         /// <summary>
-        /// Gets a list of users for favorites, excluding internal User_Ids
+        /// 可以加歌進去的我的最愛使用者 (自訂清單在前、錢櫃清單在後)，排列與主畫面「最愛」相同。
         /// </summary>
-        private List<UserInfo> GetUserListForFavorites()
-        {
-            if (SongDatas.FavoriteUserData == null)
-                return new List<UserInfo>();
-
-            var users = new List<UserInfo>();
-
-            foreach (System.Data.DataRow row in SongDatas.FavoriteUserData.Rows)
-            {
-                var userId = row["User_Id"]?.ToString() ?? "";
-                var userName = row["User_Name"]?.ToString() ?? "";
-
-                if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(userName))
-                    continue;
-
-                // Exclude internal User_Ids
-                if (IsInternalUserId(userId))
-                    continue;
-
-                users.Add(new UserInfo { UserId = userId, UserName = userName });
-            }
-
-            return users.OrderBy(u => u.UserName).ToList();
-        }
+        private static List<FavoriteUser> GetUserListForFavorites() =>
+            SongDatas.FavoriteUsers().Where(u => SongQuery.AcceptsAddedSongs(SongQuery.KindOf(u.Id))).ToList();
 
         /// <summary>
-        /// Gets a list of user names for favorites (for use in UserOptionsWindow).
-        /// Uses the same filtering logic as GetUserListForFavorites.
+        /// 隨機播放設定的我的最愛使用者名稱 (UserOptionsWindow 用)，與加入我的最愛對話框相同。
         /// </summary>
-        public List<string> GetFavoriteUserNames()
-        {
-            return GetUserListForFavorites().Select(u => u.UserName).ToList();
-        }
-
-        /// <summary>
-        /// Checks if a User_Id is internal (should not be shown to users)
-        /// </summary>
-        private bool IsInternalUserId(string userId)
-        {
-            // Exclude "****" (today's play)
-            if (userId == "****")
-                return true;
-
-            // Exclude "####" (last play)
-            if (userId == "####")
-                return true;
-
-            // Exclude timestamp format "MM/dd HH:mm"
-            if (userId.Length == 11 && userId[2] == '/' && userId[5] == ' ' && userId[8] == ':')
-                return true;
-
-            return false;
-        }
+        public List<string> GetFavoriteUserNames() => GetUserListForFavorites().Select(u => u.Name).ToList();
 
         /// <summary>
         /// Adds a song to a user's favorites
@@ -524,15 +478,6 @@ namespace UltimateKtv
                     LoadSongPage(_currentSongPage);
                 }
             }
-        }
-
-        /// <summary>
-        /// Helper class to hold user information
-        /// </summary>
-        private class UserInfo
-        {
-            public string UserId { get; set; } = "";
-            public string UserName { get; set; } = "";
         }
     }
 }

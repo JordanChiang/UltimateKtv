@@ -625,79 +625,34 @@ namespace UltimateKtv
             }
         }
 
-        /// <summary>
-        /// Checks if a User_Id string represents a timestamp in the format "MM/dd HH:mm".
-        /// </summary>
-        public static bool IsTimestampUserId(string userId) => SongLibrary.IsSessionUserId(userId);
+        /// <summary>歌庫的我的最愛使用者 (ktv_User)，排列規則見 <see cref="SongQuery.FavoriteUserList"/>。</summary>
+        public static List<FavoriteUser> FavoriteUsers() =>
+            FavoriteUserData == null
+                ? new List<FavoriteUser>()
+                : SongQuery.FavoriteUserList(FavoriteUserData.AsEnumerable()
+                    .Select(row => new FavoriteUser(row["User_Id"]?.ToString() ?? "", row["User_Name"]?.ToString() ?? "")));
 
         /// <summary>
-        /// Determines the sort weight for a favorite user based on their User_Id.
-        /// 1) Custom favorite lists (Weight 1)
-        /// 2) Cashbox lists: ^CBx, ^CGx (Weight 2)
-        /// 3) History Markers: ####, **** (Weight 3)
-        /// 4) Timestamps (Weight 4)
-        /// </summary>
-        public static int GetFavoriteUserSortWeight(string userId)
-        {
-            if (string.IsNullOrEmpty(userId)) return 1;
-            if (userId == "####" || userId == "****") return 3;
-            if (IsTimestampUserId(userId)) return 4;
-            if (userId.StartsWith("^CB") || userId.StartsWith("^CG")) return 2;
-            return 1;
-        }
-
-        /// <summary>
-        /// Returns a sorted and optionally padded list of favorite users.
+        /// 主畫面「最愛」與手機的使用者清單 (<see cref="FavoriteUsers"/>)；includePadding 時每一類後面補空格。
         /// </summary>
         /// <param name="columns">歌星格每排幾格 (照片樣式 6、文字樣式 4)，補空格讓每一類從新的一排開始</param>
         public static List<FavoriteUserInfo> GetSortedFavoriteUsers(bool includePadding = true, int columns = 6)
         {
-            if (FavoriteUserData == null) return new List<FavoriteUserInfo>();
-
-            // Extract distinct User_Names and their first observed User_Id
-            var users = FavoriteUserData.AsEnumerable()
-                .Select(row => new FavoriteUserInfo
-                {
-                    User_Id = row["User_Id"]?.ToString() ?? "",
-                    User_Name = row["User_Name"]?.ToString() ?? ""
-                })
-                .Where(u => !string.IsNullOrEmpty(u.User_Name))
-                .GroupBy(u => u.User_Name)
-                .Select(g => g.First())
-                .ToList();
-
             var result = new List<FavoriteUserInfo>();
-            var buckets = users.GroupBy(u => GetFavoriteUserSortWeight(u.User_Id))
-                              .OrderBy(g => g.Key);
-
-            foreach (var bucket in buckets)
+            foreach (var kind in FavoriteUsers().GroupBy(u => SongQuery.KindOf(u.Id)))
             {
-                int weight = bucket.Key;
-                List<FavoriteUserInfo> sortedBucket;
-
-                if (weight == 4) // Timestamps
+                int count = 0;
+                foreach (var user in kind)
                 {
-                    sortedBucket = bucket.OrderByDescending(u => u.User_Id).ToList();
+                    result.Add(new FavoriteUserInfo { User_Id = user.Id, User_Name = user.Name });
+                    count++;
                 }
-                else if (weight == 2 || weight == 3) // Cashbox or Markers
-                {
-                    sortedBucket = bucket.OrderBy(u => u.User_Id).ToList();
-                }
-                else // Custom listing
-                {
-                    sortedBucket = bucket.OrderBy(u => u.User_Name).ToList();
-                }
-
-                result.AddRange(sortedBucket);
 
                 if (includePadding)
                 {
-                    // Padding to fill rows of `columns`
-                    int paddingNeeded = (columns - (sortedBucket.Count % columns)) % columns;
+                    int paddingNeeded = (columns - (count % columns)) % columns;
                     for (int i = 0; i < paddingNeeded; i++)
-                    {
                         result.Add(new FavoriteUserInfo { User_Id = "", User_Name = "" });
-                    }
                 }
             }
 
